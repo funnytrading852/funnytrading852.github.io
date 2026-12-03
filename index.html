@@ -3,40 +3,106 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quant Grid & EA Trade Analyzer</title>
+  <title>Multi-EA Quant Grid & Trade Analyzer</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
-  <div class="max-w-6xl mx-auto px-4 py-8">
-    <!-- Header -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-6">
+  <div class="max-w-7xl mx-auto px-4 py-8">
+    <!-- Header & SL Config -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800 pb-6">
       <div>
-        <h1 class="text-2xl font-bold text-emerald-400">Quant Grid & EA Trade Analyzer</h1>
-        <p class="text-sm text-slate-400 mt-1">100% Client-Side | MT4/MT5 (.htm / .html / .csv) Basket & Expectancy Engine</p>
+        <h1 class="text-2xl font-bold text-emerald-400">Multi-EA Quant Grid & Trade Analyzer</h1>
+        <p class="text-xs text-slate-400 mt-1">100% Client-Side Local Storage | 支援 5-10 隻 EA 橫向對比 & Pips / Points / USD 止損換算</p>
       </div>
-      <div class="flex items-center gap-3">
-        <label class="text-xs text-slate-400">Hard SL ($):</label>
-        <input id="slInput" type="number" value="80" min="1" step="10"
-          class="w-24 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-sm text-emerald-300 focus:outline-none focus:border-emerald-500" />
-        <button id="sampleBtn"
-          class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-1.5 rounded border border-slate-700 transition">
-          Load Sample Data
-        </button>
+
+      <!-- SL Input Controls -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl">
+        <label class="text-xs text-slate-400">Hard SL:</label>
+        <input id="slInput" type="number" value="50" min="0.1" step="1"
+          class="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-sm text-emerald-300 focus:outline-none focus:border-emerald-500" />
+        <select id="slUnit"
+          class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-sm text-slate-200 focus:outline-none focus:border-emerald-500">
+          <option value="pips" selected>Pips</option>
+          <option value="points">Points (1/10 Pip)</option>
+          <option value="usd">USD ($)</option>
+        </select>
+        <div id="pipValBox" class="flex items-center gap-1.5 ml-1">
+          <span class="text-xs text-slate-500">$/Pip (1.0 Lot):</span>
+          <input id="pipValInput" type="number" value="10" min="0.1" step="0.5"
+            class="w-16 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none" />
+        </div>
+        <span id="equivSlBadge" class="text-xs font-mono bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2 py-1 rounded">
+          ≈ $0.00 / SL
+        </span>
       </div>
     </div>
 
-    <!-- Dropzone -->
-    <div id="dropzone"
-      class="mt-6 border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-xl p-8 text-center cursor-pointer transition bg-slate-900/50">
-      <input id="fileInput" type="file" accept=".csv,.htm,.html" class="hidden" />
-      <p class="text-slate-300 font-medium">拖拉 MT4 / MT5 報表 (.htm / .html / .csv) 到此，或點擊選擇檔案</p>
-      <p id="fileStatus" class="text-xs text-slate-500 mt-2">支援 MT4/MT5 Strategy Tester HTML 及標準交易歷史 CSV（所有運算只喺本機進行）</p>
+    <!-- Upload Control Bar -->
+    <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <!-- Step 1: Tag EA Name -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+        <div>
+          <label class="block text-xs font-semibold text-emerald-400 uppercase tracking-wider">Step 1: 標記呢份報表所屬 EA</label>
+          <input id="eaNameInput" type="text" placeholder="例如: EA01_XAU_Grid (留空則用檔名)"
+            class="mt-2 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="mt-3 flex items-center justify-between gap-2">
+          <button id="sampleBtn"
+            class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-1.5 rounded border border-slate-700 transition">
+            載入 3 隻示範 EA
+          </button>
+          <button id="clearAllBtn"
+            class="bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 text-xs px-3 py-1.5 rounded border border-rose-800/50 transition">
+            清空所有紀錄
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Dropzone -->
+      <div id="dropzone"
+        class="lg:col-span-2 border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-xl p-6 text-center cursor-pointer transition bg-slate-900/50 flex flex-col items-center justify-center">
+        <input id="fileInput" type="file" accept=".csv,.htm,.html" class="hidden" />
+        <p class="text-slate-200 font-medium">Step 2: 拖拉 MT4 / MT5 報表 (.htm / .html / .csv) 到此，或點擊選擇檔案</p>
+        <p id="fileStatus" class="text-xs text-slate-400 mt-2">可連續上傳多份報表，系統會自動按 EA 名稱分類保存於本機瀏覽器</p>
+      </div>
     </div>
 
-    <!-- Dashboard (Hidden until data loaded) -->
+    <!-- Dashboard -->
     <div id="dashboard" class="hidden mt-8 space-y-6">
-      <!-- KPI Cards -->
+      <!-- EA Leaderboard Comparison Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 overflow-x-auto">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-emerald-400">Multi-EA Comparison Leaderboard (點擊任何一列可切換檢視該 EA 詳情)</h2>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-400">檢視對象:</span>
+            <select id="eaFilterSelect"
+              class="bg-slate-950 border border-slate-700 rounded px-2.5 py-1 text-xs text-emerald-300 focus:outline-none">
+              <option value="__ALL__">All EAs Combined (全部組合)</option>
+            </select>
+          </div>
+        </div>
+        <table class="w-full text-xs sm:text-sm text-left">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2">EA Name</th>
+              <th class="py-2">Symbol(s)</th>
+              <th class="py-2">Baskets</th>
+              <th class="py-2">Avg Lots</th>
+              <th class="py-2">Net Profit</th>
+              <th class="py-2">PF</th>
+              <th class="py-2">Expectancy</th>
+              <th class="py-2">Single / Batch</th>
+              <th class="py-2">Max Hold</th>
+              <th class="py-2">SL Recov (Days)</th>
+              <th class="py-2 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="eaLeaderboardBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+
+      <!-- Selected EA / Portfolio KPI Cards -->
       <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
           <div class="text-xs text-slate-400">Net Profit (1:1)</div>
@@ -60,9 +126,9 @@
         </div>
       </div>
 
-      <!-- Single vs Batch Table -->
+      <!-- Single vs Batch Breakdown -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 overflow-x-auto">
-        <h2 class="text-sm font-semibold text-slate-300 mb-3">Order Group Distribution (Single vs Batch Basket)</h2>
+        <h2 id="detailSectionTitle" class="text-sm font-semibold text-slate-300 mb-3">Order Group Distribution (Single vs Batch Basket)</h2>
         <table class="w-full text-sm text-left">
           <thead class="text-xs text-slate-400 border-b border-slate-800">
             <tr>
@@ -70,6 +136,7 @@
               <th class="py-2">Baskets</th>
               <th class="py-2">Share (%)</th>
               <th class="py-2">Win Rate</th>
+              <th class="py-2">Avg Lots</th>
               <th class="py-2">Avg Net PnL ($)</th>
               <th class="py-2">Avg Hold (h)</th>
               <th class="py-2">Max Hold (h)</th>
@@ -90,14 +157,38 @@
   </div>
 
   <script>
-    let currentBaskets = [];
-    let currentSpanDays = 1;
+    const STORAGE_KEY = "funnytrading_ea_datasets_v2";
+    // Store datasets keyed by EA Name: { [eaName]: { eaName, baskets, spanDays } }
+    let eaDatasets = {};
+    let selectedEA = "__ALL__";
     let equityChartInstance = null;
 
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("fileInput");
     const fileStatus = document.getElementById("fileStatus");
+    const eaNameInput = document.getElementById("eaNameInput");
     const slInput = document.getElementById("slInput");
+    const slUnit = document.getElementById("slUnit");
+    const pipValInput = document.getElementById("pipValInput");
+    const pipValBox = document.getElementById("pipValBox");
+    const equivSlBadge = document.getElementById("equivSlBadge");
+    const eaFilterSelect = document.getElementById("eaFilterSelect");
+
+    // Load saved EA datasets from browser localStorage on startup
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        eaDatasets = JSON.parse(saved);
+        if (Object.keys(eaDatasets).length > 0) {
+          fileStatus.textContent = `已從本機快取還原 ${Object.keys(eaDatasets).length} 隻 EA 嘅歷史數據`;
+          refreshAllViews();
+        }
+      }
+    } catch (e) { /* ignore storage errors */ }
+
+    function saveDatasets() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(eaDatasets)); } catch (e) {}
+    }
 
     dropzone.addEventListener("click", () => fileInput.click());
     dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("border-emerald-400"); });
@@ -107,31 +198,64 @@
       dropzone.classList.remove("border-emerald-400");
       if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
     });
-    fileInput.addEventListener("change", (e) => { if (e.target.files.length) handleFile(e.target.files[0]); });
-    slInput.addEventListener("input", () => { if (currentBaskets.length) renderDashboard(currentBaskets, currentSpanDays); });
-
-    document.getElementById("sampleBtn").addEventListener("click", () => {
-      const sampleTrades = [];
-      let baseTime = new Date("2026-10-01T01:00:00Z").getTime();
-      for (let i = 0; i < 45; i++) {
-        const isBatch = i % 4 === 0;
-        const isLoss = i === 18 || i === 36;
-        const openMs = baseTime + i * 14 * 3600 * 1000;
-        const holdHrs = isBatch ? (isLoss ? 28 : 12) : 2.5;
-        const closeMs = openMs + holdHrs * 3600 * 1000;
-        if (!isBatch) {
-          sampleTrades.push({ openMs, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -80 : 6.5 });
-        } else {
-          sampleTrades.push({ openMs, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -15 : -8 });
-          sampleTrades.push({ openMs: openMs + 2 * 3600 * 1000, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -25 : 4 });
-          sampleTrades.push({ openMs: openMs + 5 * 3600 * 1000, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -40 : 16 });
-        }
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files.length) {
+        handleFile(e.target.files[0]);
+        fileInput.value = "";
       }
-      fileStatus.textContent = "已載入內置示範數據（45 個交易籃子）";
-      processTrades(sampleTrades);
+    });
+
+    slInput.addEventListener("input", refreshAllViews);
+    slUnit.addEventListener("change", () => {
+      pipValBox.style.display = slUnit.value === "usd" ? "none" : "flex";
+      refreshAllViews();
+    });
+    pipValInput.addEventListener("input", refreshAllViews);
+    eaFilterSelect.addEventListener("change", (e) => {
+      selectedEA = e.target.value;
+      renderDetailSection();
+    });
+
+    document.getElementById("clearAllBtn").addEventListener("click", () => {
+      eaDatasets = {};
+      selectedEA = "__ALL__";
+      saveDatasets();
+      document.getElementById("dashboard").classList.add("hidden");
+      fileStatus.textContent = "已清空所有 EA 紀錄，請重新拖入報表";
+    });
+
+    // Load 3 sample EAs for quick testing
+    document.getElementById("sampleBtn").addEventListener("click", () => {
+      const makeSample = (eaName, symbol, winPnL, batchShareMod, avgHoldSingle, lotBase) => {
+        const trades = [];
+        let baseTime = new Date("2026-10-01T01:00:00Z").getTime();
+        for (let i = 0; i < 40; i++) {
+          const isBatch = i % batchShareMod === 0;
+          const isLoss = i === 19;
+          const openMs = baseTime + i * 16 * 3600 * 1000;
+          const closeMs = openMs + (isBatch ? 22 : avgHoldSingle) * 3600 * 1000;
+          if (!isBatch) {
+            trades.push({ openMs, closeMs, symbol, type: "buy", lots: lotBase, profit: isLoss ? -65 : winPnL });
+          } else {
+            trades.push({ openMs, closeMs, symbol, type: "buy", lots: lotBase, profit: isLoss ? -15 : -6 });
+            trades.push({ openMs: openMs + 2 * 3600 * 1000, closeMs, symbol, type: "buy", lots: lotBase * 1.5, profit: isLoss ? -22 : 4 });
+            trades.push({ openMs: openMs + 5 * 3600 * 1000, closeMs, symbol, type: "buy", lots: lotBase * 2.0, profit: isLoss ? -33 : winPnL * 1.8 });
+          }
+        }
+        ingestTradesForEA(eaName, trades);
+      };
+
+      makeSample("EA01_Gold_Scalp", "XAUUSD.pc", 5.8, 5, 1.8, 0.02);
+      makeSample("EA02_EURUSD_Grid", "EURUSD.pc", 4.5, 3, 4.2, 0.03);
+      makeSample("EA03_GBPCHF_Swing", "GBPCHF.pc", 3.2, 2, 8.5, 0.02);
+      selectedEA = "__ALL__";
+      fileStatus.textContent = "已載入 3 隻示範 EA 數據（點擊排行榜任何一列可單獨檢視）";
+      refreshAllViews();
     });
 
     function handleFile(file) {
+      const rawTag = eaNameInput.value.trim();
+      const eaName = rawTag || file.name.replace(/\.(csv|htm|html)$/i, "");
       const reader = new FileReader();
       reader.onload = (e) => {
         const text = e.target.result;
@@ -141,8 +265,11 @@
           fileStatus.textContent = `解析失敗：喺 ${file.name} 搵唔到有效交易紀錄，請確認格式。`;
           return;
         }
-        fileStatus.textContent = `成功載入 ${file.name}（共解析 ${trades.length} 筆原始訂單）`;
-        processTrades(trades);
+        ingestTradesForEA(eaName, trades);
+        selectedEA = eaName;
+        eaNameInput.value = "";
+        fileStatus.textContent = `成功將 ${file.name} 歸類至 [${eaName}]（共解析 ${trades.length} 筆訂單）`;
+        refreshAllViews();
       };
       reader.readAsText(file);
     }
@@ -169,6 +296,7 @@
       const idxClose = headers.findIndex((h) => h.includes("close") && h.includes("time"));
       const idxSym = headers.findIndex((h) => h.includes("symbol") || h.includes("item"));
       const idxType = headers.findIndex((h) => h.includes("type") || h.includes("action"));
+      const idxLots = headers.findIndex((h) => h.includes("lot") || h.includes("vol") || h.includes("size"));
       const idxProfit = headers.findIndex((h) => h === "profit" || h.includes("net"));
       const idxSwap = headers.findIndex((h) => h.includes("swap"));
       const idxComm = headers.findIndex((h) => h.includes("comm"));
@@ -181,14 +309,16 @@
         const openMs = parseDateSafe(cols[idxOpen]);
         const closeMs = parseDateSafe(cols[idxClose]);
         if (isNaN(openMs) || isNaN(closeMs)) continue;
+        const lots = idxLots >= 0 ? (parseNumSafe(cols[idxLots]) || 0.01) : 0.01;
         const pnl = parseNumSafe(cols[idxProfit])
           + (idxSwap >= 0 ? parseNumSafe(cols[idxSwap]) : 0)
           + (idxComm >= 0 ? parseNumSafe(cols[idxComm]) : 0);
-        trades.push({ openMs, closeMs, symbol: idxSym >= 0 ? cols[idxSym] : "UNKNOWN", type, profit: pnl });
+        trades.push({ openMs, closeMs, symbol: idxSym >= 0 ? cols[idxSym] : "UNKNOWN", type, lots, profit: pnl });
       }
       return trades;
     }
 
+    // Supports both MT4 (Type in col 2) and MT5 Positions (Type in col 3) HTML reports
     function parseMT45Html(html) {
       const doc = new DOMParser().parseFromString(html, "text/html");
       const rows = Array.from(doc.querySelectorAll("tr"));
@@ -196,20 +326,37 @@
       for (const tr of rows) {
         const cells = Array.from(tr.querySelectorAll("td")).map((td) => td.textContent.trim());
         if (cells.length < 10) continue;
-        const typeCell = cells[2]?.toLowerCase() || "";
-        if (typeCell !== "buy" && typeCell !== "sell") continue;
-        const openMs = parseDateSafe(cells[1]);
-        const closeMs = parseDateSafe(cells[8]);
-        if (isNaN(openMs) || isNaN(closeMs)) continue;
-        const comm = cells.length >= 14 ? parseNumSafe(cells[10]) : 0;
-        const swap = cells.length >= 14 ? parseNumSafe(cells[12]) : 0;
-        const profit = parseNumSafe(cells[cells.length - 1]);
-        trades.push({ openMs, closeMs, symbol: cells[4] || "UNKNOWN", type: typeCell, profit: profit + comm + swap });
+
+        const c2 = (cells[2] || "").toLowerCase();
+        const c3 = (cells[3] || "").toLowerCase();
+
+        // Case A: Standard MT4 Closed Trade row [Ticket, OpenTime, Type, Size, Item, Price, SL, TP, CloseTime, Price, Comm, Taxes, Swap, Profit]
+        if (c2 === "buy" || c2 === "sell") {
+          const openMs = parseDateSafe(cells[1]);
+          const closeMs = parseDateSafe(cells[8]);
+          if (isNaN(openMs) || isNaN(closeMs)) continue;
+          const lots = parseNumSafe(cells[3]) || 0.01;
+          const comm = cells.length >= 14 ? parseNumSafe(cells[10]) : 0;
+          const swap = cells.length >= 14 ? parseNumSafe(cells[12]) : 0;
+          const profit = parseNumSafe(cells[cells.length - 1]);
+          trades.push({ openMs, closeMs, symbol: cells[4] || "UNKNOWN", type: c2, lots, profit: profit + comm + swap });
+        }
+        // Case B: MT5 Positions table row [OpenTime, Position, Symbol, Type, Volume, OpenPrice, SL, TP, CloseTime, ClosePrice, Comm, Swap, Profit]
+        else if ((c3 === "buy" || c3 === "sell") && cells.length >= 12) {
+          const openMs = parseDateSafe(cells[0]);
+          const closeMs = parseDateSafe(cells[8]);
+          if (isNaN(openMs) || isNaN(closeMs)) continue;
+          const lots = parseNumSafe(cells[4]) || 0.01;
+          const comm = parseNumSafe(cells[10]);
+          const swap = parseNumSafe(cells[11]);
+          const profit = parseNumSafe(cells[cells.length - 1]);
+          trades.push({ openMs, closeMs, symbol: cells[2] || "UNKNOWN", type: c3, lots, profit: profit + comm + swap });
+        }
       }
       return trades;
     }
 
-    function processTrades(trades) {
+    function ingestTradesForEA(eaName, trades) {
       trades.sort((a, b) => a.openMs - b.openMs);
       const baskets = [];
       for (const t of trades) {
@@ -219,14 +366,17 @@
         if (match) {
           match.closeMs = Math.max(match.closeMs, t.closeMs);
           match.orderCount += 1;
+          match.totalLots = Number((match.totalLots + t.lots).toFixed(4));
           match.netPnl += t.profit;
         } else {
           baskets.push({
+            eaName,
             symbol: t.symbol,
             type: t.type,
             openMs: t.openMs,
             closeMs: t.closeMs,
             orderCount: 1,
+            totalLots: t.lots,
             netPnl: t.profit,
           });
         }
@@ -235,15 +385,24 @@
       const minTs = Math.min(...baskets.map((b) => b.openMs));
       const maxTs = Math.max(...baskets.map((b) => b.closeMs));
       const spanDays = Math.max(1, (maxTs - minTs) / (1000 * 3600 * 24));
-      currentBaskets = baskets;
-      currentSpanDays = spanDays;
-      renderDashboard(baskets, spanDays);
+      eaDatasets[eaName] = { eaName, baskets, spanDays };
+      saveDatasets();
     }
 
-    function renderDashboard(baskets, spanDays) {
-      document.getElementById("dashboard").classList.remove("hidden");
-      const hardSL = Math.max(1, parseFloat(slInput.value) || 80);
+    // Calculate equivalent USD Hard SL based on selected unit (Pips / Points / USD) & basket avg lots
+    function computeEquivalentHardSL(baskets) {
+      const rawVal = Math.max(0.1, parseFloat(slInput.value) || 50);
+      const unit = slUnit.value;
+      if (unit === "usd") return rawVal;
+      const pipVal1Lot = Math.max(0.1, parseFloat(pipValInput.value) || 10);
+      const avgLots = baskets.length
+        ? baskets.reduce((s, b) => s + (b.totalLots || 0.02), 0) / baskets.length
+        : 0.02;
+      const pips = unit === "points" ? (rawVal / 10.0) : rawVal;
+      return pips * pipVal1Lot * avgLots;
+    }
 
+    function calcStats(baskets, spanDays) {
       let cum = 0, peak = 0, maxDD = 0, grossWin = 0, grossLoss = 0;
       const equityData = [];
       const labels = [];
@@ -259,51 +418,146 @@
       });
 
       const pf = grossLoss > 0 ? (grossWin / grossLoss) : 99.99;
-      const exp = cum / baskets.length;
-      const basketsPerDay = baskets.length / spanDays;
-      const slRecovDays = (exp > 0 && basketsPerDay > 0) ? (Math.ceil(hardSL / exp) / basketsPerDay) : -1;
-
-      const kpiNet = document.getElementById("kpiNet");
-      kpiNet.textContent = `$${cum.toFixed(2)}`;
-      kpiNet.className = `text-xl font-bold mt-1 ${cum >= 0 ? "text-emerald-400" : "text-rose-400"}`;
-      document.getElementById("kpiPF").textContent = pf.toFixed(2);
-      document.getElementById("kpiExp").textContent = `$${exp.toFixed(2)}`;
-      document.getElementById("kpiDD").textContent = `$${maxDD.toFixed(2)}`;
-      document.getElementById("kpiRecov").textContent = slRecovDays > 0 ? `${slRecovDays.toFixed(1)} d` : "N/A (Neg Exp)";
+      const exp = baskets.length ? (cum / baskets.length) : 0;
+      const avgLots = baskets.length ? (baskets.reduce((s, b) => s + (b.totalLots || 0.02), 0) / baskets.length) : 0;
+      const equivHardSL = computeEquivalentHardSL(baskets);
+      const basketsPerDay = baskets.length / Math.max(1, spanDays);
+      const slRecovDays = (exp > 0 && basketsPerDay > 0) ? (Math.ceil(equivHardSL / exp) / basketsPerDay) : -1;
 
       const singles = baskets.filter((b) => b.orderCount === 1);
       const batches = baskets.filter((b) => b.orderCount >= 2);
-      const calcGroupStats = (name, arr) => {
-        if (!arr.length) return `<tr><td class="py-2 font-medium">${name}</td><td colspan="6" class="py-2 text-slate-500">0 baskets</td></tr>`;
+      const singlePct = baskets.length ? (singles.length / baskets.length * 100) : 0;
+      const batchPct = baskets.length ? (batches.length / baskets.length * 100) : 0;
+      const maxHoldHrs = baskets.length
+        ? Math.max(...baskets.map((b) => Math.max(0, (b.closeMs - b.openMs) / 3600000)))
+        : 0;
+
+      return { cum, pf, exp, maxDD, avgLots, equivHardSL, slRecovDays, singlePct, batchPct, maxHoldHrs, singles, batches, equityData, labels };
+    }
+
+    function refreshAllViews() {
+      const names = Object.keys(eaDatasets);
+      if (!names.length) {
+        document.getElementById("dashboard").classList.add("hidden");
+        return;
+      }
+      document.getElementById("dashboard").classList.remove("hidden");
+
+      // Update dropdown
+      const prevSel = selectedEA;
+      eaFilterSelect.innerHTML = `<option value="__ALL__">All EAs Combined (${names.length} 隻組合)</option>` +
+        names.map((n) => `<option value="${n}">${n}</option>`).join("");
+      selectedEA = (prevSel === "__ALL__" || eaDatasets[prevSel]) ? prevSel : "__ALL__";
+      eaFilterSelect.value = selectedEA;
+
+      // Render Leaderboard Table
+      const tbody = document.getElementById("eaLeaderboardBody");
+      tbody.innerHTML = names.map((name) => {
+        const ds = eaDatasets[name];
+        const st = calcStats(ds.baskets, ds.spanDays);
+        const syms = Array.from(new Set(ds.baskets.map((b) => b.symbol))).join(", ");
+        const isActive = selectedEA === name;
+        return `
+          <tr onclick="selectEAFromRow('${name}')"
+            class="cursor-pointer transition ${isActive ? "bg-emerald-950/40" : "hover:bg-slate-800/60"}">
+            <td class="py-2.5 font-semibold text-emerald-300">${name}</td>
+            <td class="py-2.5 text-slate-400">${syms}</td>
+            <td class="py-2.5">${ds.baskets.length}</td>
+            <td class="py-2.5 font-mono">${st.avgLots.toFixed(2)}</td>
+            <td class="py-2.5 font-semibold ${st.cum >= 0 ? "text-emerald-400" : "text-rose-400"}">$${st.cum.toFixed(2)}</td>
+            <td class="py-2.5">${st.pf.toFixed(2)}</td>
+            <td class="py-2.5 ${st.exp >= 0 ? "text-emerald-400" : "text-rose-400"}">$${st.exp.toFixed(2)}</td>
+            <td class="py-2.5">${st.singlePct.toFixed(0)}% / ${st.batchPct.toFixed(0)}%</td>
+            <td class="py-2.5">${st.maxHoldHrs.toFixed(1)} h</td>
+            <td class="py-2.5 font-semibold ${st.slRecovDays > 0 && st.slRecovDays <= 15 ? "text-emerald-400" : "text-amber-400"}">
+              ${st.slRecovDays > 0 ? st.slRecovDays.toFixed(1) + " d" : "N/A"}
+            </td>
+            <td class="py-2.5 text-right">
+              <button onclick="deleteEA(event, '${name}')" class="text-xs text-slate-500 hover:text-rose-400 px-1.5">刪除</button>
+            </td>
+          </tr>`;
+      }).join("");
+
+      renderDetailSection();
+    }
+
+    window.selectEAFromRow = function(name) {
+      selectedEA = name;
+      eaFilterSelect.value = name;
+      refreshAllViews();
+    };
+
+    window.deleteEA = function(e, name) {
+      e.stopPropagation();
+      delete eaDatasets[name];
+      saveDatasets();
+      if (selectedEA === name) selectedEA = "__ALL__";
+      refreshAllViews();
+    };
+
+    function renderDetailSection() {
+      let baskets = [];
+      let spanDays = 1;
+      if (selectedEA === "__ALL__") {
+        const all = Object.values(eaDatasets);
+        baskets = all.flatMap((d) => d.baskets).sort((a, b) => a.closeMs - b.closeMs);
+        if (baskets.length) {
+          const minTs = Math.min(...baskets.map((b) => b.openMs));
+          const maxTs = Math.max(...baskets.map((b) => b.closeMs));
+          spanDays = Math.max(1, (maxTs - minTs) / (1000 * 3600 * 24));
+        }
+        document.getElementById("detailSectionTitle").textContent = `Order Group Distribution — All EAs Combined (${all.length} 隻 EA 合併)`;
+      } else if (eaDatasets[selectedEA]) {
+        baskets = eaDatasets[selectedEA].baskets;
+        spanDays = eaDatasets[selectedEA].spanDays;
+        document.getElementById("detailSectionTitle").textContent = `Order Group Distribution — [${selectedEA}] 單獨明細`;
+      }
+
+      const st = calcStats(baskets, spanDays);
+      equivSlBadge.textContent = `≈ $${st.equivHardSL.toFixed(2)} / SL`;
+
+      const kpiNet = document.getElementById("kpiNet");
+      kpiNet.textContent = `$${st.cum.toFixed(2)}`;
+      kpiNet.className = `text-xl font-bold mt-1 ${st.cum >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+      document.getElementById("kpiPF").textContent = st.pf.toFixed(2);
+      document.getElementById("kpiExp").textContent = `$${st.exp.toFixed(2)}`;
+      document.getElementById("kpiDD").textContent = `$${st.maxDD.toFixed(2)}`;
+      document.getElementById("kpiRecov").textContent = st.slRecovDays > 0 ? `${st.slRecovDays.toFixed(1)} d` : "N/A (Neg Exp)";
+
+      const calcGroupRow = (label, arr) => {
+        if (!arr.length) return `<tr><td class="py-2 font-medium">${label}</td><td colspan="7" class="py-2 text-slate-500">0 baskets</td></tr>`;
         const share = (arr.length / baskets.length) * 100;
         const winRate = (arr.filter((b) => b.netPnl > 0).length / arr.length) * 100;
+        const avgLots = arr.reduce((s, b) => s + (b.totalLots || 0.02), 0) / arr.length;
         const avgPnl = arr.reduce((s, b) => s + b.netPnl, 0) / arr.length;
         const holds = arr.map((b) => Math.max(0, (b.closeMs - b.openMs) / 3600000));
         const avgHold = holds.reduce((s, h) => s + h, 0) / holds.length;
         const maxHold = Math.max(...holds);
         return `
           <tr>
-            <td class="py-2.5 font-medium text-slate-200">${name}</td>
+            <td class="py-2.5 font-medium text-slate-200">${label}</td>
             <td class="py-2.5">${arr.length}</td>
             <td class="py-2.5">${share.toFixed(1)}%</td>
             <td class="py-2.5">${winRate.toFixed(1)}%</td>
+            <td class="py-2.5 font-mono">${avgLots.toFixed(2)}</td>
             <td class="py-2.5 ${avgPnl >= 0 ? "text-emerald-400" : "text-rose-400"}">$${avgPnl.toFixed(2)}</td>
             <td class="py-2.5">${avgHold.toFixed(1)} h</td>
             <td class="py-2.5">${maxHold.toFixed(1)} h</td>
           </tr>`;
       };
+
       document.getElementById("groupTableBody").innerHTML =
-        calcGroupStats("Single Order (1 Layer)", singles) +
-        calcGroupStats("Batch Order (2+ Layers)", batches);
+        calcGroupRow("Single Order (1 Layer)", st.singles) +
+        calcGroupRow("Batch Order (2+ Layers)", st.batches);
 
       if (equityChartInstance) equityChartInstance.destroy();
       equityChartInstance = new Chart(document.getElementById("equityChart"), {
         type: "line",
         data: {
-          labels,
+          labels: st.labels,
           datasets: [{
             label: "Cumulative Net PnL ($)",
-            data: equityData,
+            data: st.equityData,
             borderColor: "#34d399",
             backgroundColor: "rgba(52, 211, 153, 0.12)",
             borderWidth: 2,
@@ -317,7 +571,7 @@
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { ticks: { color: "#94a3b8", maxTicksLimit: 10 }, grid: { color: "#1e293b" } },
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 12 }, grid: { color: "#1e293b" } },
             y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
           }
         }
