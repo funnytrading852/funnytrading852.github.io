@@ -1,1 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quant Grid & EA Trade Analyzer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-emerald-400">Quant Grid & EA Trade Analyzer</h1>
+        <p class="text-sm text-slate-400 mt-1">100% Client-Side | MT4/MT5 (.htm / .html / .csv) Basket & Expectancy Engine</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="text-xs text-slate-400">Hard SL ($):</label>
+        <input id="slInput" type="number" value="80" min="1" step="10"
+          class="w-24 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-sm text-emerald-300 focus:outline-none focus:border-emerald-500" />
+        <button id="sampleBtn"
+          class="bg-slate-800 hover:bg-slate-700 text-xs px-3 py-1.5 rounded border border-slate-700 transition">
+          Load Sample Data
+        </button>
+      </div>
+    </div>
 
+    <!-- Dropzone -->
+    <div id="dropzone"
+      class="mt-6 border-2 border-dashed border-slate-700 hover:border-emerald-500 rounded-xl p-8 text-center cursor-pointer transition bg-slate-900/50">
+      <input id="fileInput" type="file" accept=".csv,.htm,.html" class="hidden" />
+      <p class="text-slate-300 font-medium">拖拉 MT4 / MT5 報表 (.htm / .html / .csv) 到此，或點擊選擇檔案</p>
+      <p id="fileStatus" class="text-xs text-slate-500 mt-2">支援 MT4/MT5 Strategy Tester HTML 及標準交易歷史 CSV（所有運算只喺本機進行）</p>
+    </div>
+
+    <!-- Dashboard (Hidden until data loaded) -->
+    <div id="dashboard" class="hidden mt-8 space-y-6">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Net Profit (1:1)</div>
+          <div id="kpiNet" class="text-xl font-bold mt-1">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Profit Factor (PF)</div>
+          <div id="kpiPF" class="text-xl font-bold mt-1">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Expectancy / Basket</div>
+          <div id="kpiExp" class="text-xl font-bold mt-1">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">Max Drawdown ($)</div>
+          <div id="kpiDD" class="text-xl font-bold text-rose-400 mt-1">-</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">SL Recovery (Days)</div>
+          <div id="kpiRecov" class="text-xl font-bold text-amber-400 mt-1">-</div>
+        </div>
+      </div>
+
+      <!-- Single vs Batch Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 overflow-x-auto">
+        <h2 class="text-sm font-semibold text-slate-300 mb-3">Order Group Distribution (Single vs Batch Basket)</h2>
+        <table class="w-full text-sm text-left">
+          <thead class="text-xs text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2">Group</th>
+              <th class="py-2">Baskets</th>
+              <th class="py-2">Share (%)</th>
+              <th class="py-2">Win Rate</th>
+              <th class="py-2">Avg Net PnL ($)</th>
+              <th class="py-2">Avg Hold (h)</th>
+              <th class="py-2">Max Hold (h)</th>
+            </tr>
+          </thead>
+          <tbody id="groupTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+
+      <!-- Equity Curve -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-sm font-semibold text-slate-300 mb-3">Cumulative Equity Curve (By Closed Basket)</h2>
+        <div class="h-72">
+          <canvas id="equityChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentBaskets = [];
+    let currentSpanDays = 1;
+    let equityChartInstance = null;
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileStatus = document.getElementById("fileStatus");
+    const slInput = document.getElementById("slInput");
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("border-emerald-400"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("border-emerald-400"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("border-emerald-400");
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", (e) => { if (e.target.files.length) handleFile(e.target.files[0]); });
+    slInput.addEventListener("input", () => { if (currentBaskets.length) renderDashboard(currentBaskets, currentSpanDays); });
+
+    document.getElementById("sampleBtn").addEventListener("click", () => {
+      const sampleTrades = [];
+      let baseTime = new Date("2026-10-01T01:00:00Z").getTime();
+      for (let i = 0; i < 45; i++) {
+        const isBatch = i % 4 === 0;
+        const isLoss = i === 18 || i === 36;
+        const openMs = baseTime + i * 14 * 3600 * 1000;
+        const holdHrs = isBatch ? (isLoss ? 28 : 12) : 2.5;
+        const closeMs = openMs + holdHrs * 3600 * 1000;
+        if (!isBatch) {
+          sampleTrades.push({ openMs, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -80 : 6.5 });
+        } else {
+          sampleTrades.push({ openMs, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -15 : -8 });
+          sampleTrades.push({ openMs: openMs + 2 * 3600 * 1000, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -25 : 4 });
+          sampleTrades.push({ openMs: openMs + 5 * 3600 * 1000, closeMs, symbol: "XAUUSD.pc", type: "buy", profit: isLoss ? -40 : 16 });
+        }
+      }
+      fileStatus.textContent = "已載入內置示範數據（45 個交易籃子）";
+      processTrades(sampleTrades);
+    });
+
+    function handleFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target.result;
+        const isHtml = file.name.toLowerCase().endsWith(".htm") || file.name.toLowerCase().endsWith(".html");
+        const trades = isHtml ? parseMT45Html(text) : parseCsv(text);
+        if (!trades.length) {
+          fileStatus.textContent = `解析失敗：喺 ${file.name} 搵唔到有效交易紀錄，請確認格式。`;
+          return;
+        }
+        fileStatus.textContent = `成功載入 ${file.name}（共解析 ${trades.length} 筆原始訂單）`;
+        processTrades(trades);
+      };
+      reader.readAsText(file);
+    }
+
+    function parseDateSafe(str) {
+      if (!str) return NaN;
+      const norm = str.trim().replace(/\./g, "-").replace(" ", "T");
+      return Date.parse(norm.includes("Z") ? norm : norm + "Z");
+    }
+
+    function parseNumSafe(str) {
+      if (!str) return 0;
+      const cleaned = str.replace(/[^0-9.\-]/g, "");
+      const val = parseFloat(cleaned);
+      return isNaN(val) ? 0 : val;
+    }
+
+    function parseCsv(text) {
+      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (lines.length < 2) return [];
+      const sep = lines[0].includes(";") ? ";" : ",";
+      const headers = lines[0].split(sep).map((h) => h.trim().toLowerCase().replace(/"/g, ""));
+      const idxOpen = headers.findIndex((h) => h.includes("open") && h.includes("time"));
+      const idxClose = headers.findIndex((h) => h.includes("close") && h.includes("time"));
+      const idxSym = headers.findIndex((h) => h.includes("symbol") || h.includes("item"));
+      const idxType = headers.findIndex((h) => h.includes("type") || h.includes("action"));
+      const idxProfit = headers.findIndex((h) => h === "profit" || h.includes("net"));
+      const idxSwap = headers.findIndex((h) => h.includes("swap"));
+      const idxComm = headers.findIndex((h) => h.includes("comm"));
+
+      const trades = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(sep).map((c) => c.trim().replace(/"/g, ""));
+        const type = idxType >= 0 ? cols[idxType].toLowerCase() : "buy";
+        if (!type.includes("buy") && !type.includes("sell")) continue;
+        const openMs = parseDateSafe(cols[idxOpen]);
+        const closeMs = parseDateSafe(cols[idxClose]);
+        if (isNaN(openMs) || isNaN(closeMs)) continue;
+        const pnl = parseNumSafe(cols[idxProfit])
+          + (idxSwap >= 0 ? parseNumSafe(cols[idxSwap]) : 0)
+          + (idxComm >= 0 ? parseNumSafe(cols[idxComm]) : 0);
+        trades.push({ openMs, closeMs, symbol: idxSym >= 0 ? cols[idxSym] : "UNKNOWN", type, profit: pnl });
+      }
+      return trades;
+    }
+
+    function parseMT45Html(html) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const rows = Array.from(doc.querySelectorAll("tr"));
+      const trades = [];
+      for (const tr of rows) {
+        const cells = Array.from(tr.querySelectorAll("td")).map((td) => td.textContent.trim());
+        if (cells.length < 10) continue;
+        const typeCell = cells[2]?.toLowerCase() || "";
+        if (typeCell !== "buy" && typeCell !== "sell") continue;
+        const openMs = parseDateSafe(cells[1]);
+        const closeMs = parseDateSafe(cells[8]);
+        if (isNaN(openMs) || isNaN(closeMs)) continue;
+        const comm = cells.length >= 14 ? parseNumSafe(cells[10]) : 0;
+        const swap = cells.length >= 14 ? parseNumSafe(cells[12]) : 0;
+        const profit = parseNumSafe(cells[cells.length - 1]);
+        trades.push({ openMs, closeMs, symbol: cells[4] || "UNKNOWN", type: typeCell, profit: profit + comm + swap });
+      }
+      return trades;
+    }
+
+    function processTrades(trades) {
+      trades.sort((a, b) => a.openMs - b.openMs);
+      const baskets = [];
+      for (const t of trades) {
+        const match = baskets.find(
+          (b) => b.symbol === t.symbol && b.type === t.type && t.openMs <= b.closeMs + 60000
+        );
+        if (match) {
+          match.closeMs = Math.max(match.closeMs, t.closeMs);
+          match.orderCount += 1;
+          match.netPnl += t.profit;
+        } else {
+          baskets.push({
+            symbol: t.symbol,
+            type: t.type,
+            openMs: t.openMs,
+            closeMs: t.closeMs,
+            orderCount: 1,
+            netPnl: t.profit,
+          });
+        }
+      }
+      baskets.sort((a, b) => a.closeMs - b.closeMs);
+      const minTs = Math.min(...baskets.map((b) => b.openMs));
+      const maxTs = Math.max(...baskets.map((b) => b.closeMs));
+      const spanDays = Math.max(1, (maxTs - minTs) / (1000 * 3600 * 24));
+      currentBaskets = baskets;
+      currentSpanDays = spanDays;
+      renderDashboard(baskets, spanDays);
+    }
+
+    function renderDashboard(baskets, spanDays) {
+      document.getElementById("dashboard").classList.remove("hidden");
+      const hardSL = Math.max(1, parseFloat(slInput.value) || 80);
+
+      let cum = 0, peak = 0, maxDD = 0, grossWin = 0, grossLoss = 0;
+      const equityData = [];
+      const labels = [];
+
+      baskets.forEach((b, idx) => {
+        cum += b.netPnl;
+        if (cum > peak) peak = cum;
+        if (peak - cum > maxDD) maxDD = peak - cum;
+        if (b.netPnl > 0) grossWin += b.netPnl;
+        else grossLoss += Math.abs(b.netPnl);
+        equityData.push(Number(cum.toFixed(2)));
+        labels.push(`#${idx + 1}`);
+      });
+
+      const pf = grossLoss > 0 ? (grossWin / grossLoss) : 99.99;
+      const exp = cum / baskets.length;
+      const basketsPerDay = baskets.length / spanDays;
+      const slRecovDays = (exp > 0 && basketsPerDay > 0) ? (Math.ceil(hardSL / exp) / basketsPerDay) : -1;
+
+      const kpiNet = document.getElementById("kpiNet");
+      kpiNet.textContent = `$${cum.toFixed(2)}`;
+      kpiNet.className = `text-xl font-bold mt-1 ${cum >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+      document.getElementById("kpiPF").textContent = pf.toFixed(2);
+      document.getElementById("kpiExp").textContent = `$${exp.toFixed(2)}`;
+      document.getElementById("kpiDD").textContent = `$${maxDD.toFixed(2)}`;
+      document.getElementById("kpiRecov").textContent = slRecovDays > 0 ? `${slRecovDays.toFixed(1)} d` : "N/A (Neg Exp)";
+
+      const singles = baskets.filter((b) => b.orderCount === 1);
+      const batches = baskets.filter((b) => b.orderCount >= 2);
+      const calcGroupStats = (name, arr) => {
+        if (!arr.length) return `<tr><td class="py-2 font-medium">${name}</td><td colspan="6" class="py-2 text-slate-500">0 baskets</td></tr>`;
+        const share = (arr.length / baskets.length) * 100;
+        const winRate = (arr.filter((b) => b.netPnl > 0).length / arr.length) * 100;
+        const avgPnl = arr.reduce((s, b) => s + b.netPnl, 0) / arr.length;
+        const holds = arr.map((b) => Math.max(0, (b.closeMs - b.openMs) / 3600000));
+        const avgHold = holds.reduce((s, h) => s + h, 0) / holds.length;
+        const maxHold = Math.max(...holds);
+        return `
+          <tr>
+            <td class="py-2.5 font-medium text-slate-200">${name}</td>
+            <td class="py-2.5">${arr.length}</td>
+            <td class="py-2.5">${share.toFixed(1)}%</td>
+            <td class="py-2.5">${winRate.toFixed(1)}%</td>
+            <td class="py-2.5 ${avgPnl >= 0 ? "text-emerald-400" : "text-rose-400"}">$${avgPnl.toFixed(2)}</td>
+            <td class="py-2.5">${avgHold.toFixed(1)} h</td>
+            <td class="py-2.5">${maxHold.toFixed(1)} h</td>
+          </tr>`;
+      };
+      document.getElementById("groupTableBody").innerHTML =
+        calcGroupStats("Single Order (1 Layer)", singles) +
+        calcGroupStats("Batch Order (2+ Layers)", batches);
+
+      if (equityChartInstance) equityChartInstance.destroy();
+      equityChartInstance = new Chart(document.getElementById("equityChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Cumulative Net PnL ($)",
+            data: equityData,
+            borderColor: "#34d399",
+            backgroundColor: "rgba(52, 211, 153, 0.12)",
+            borderWidth: 2,
+            fill: true,
+            tension: 0.2,
+            pointRadius: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxTicksLimit: 10 }, grid: { color: "#1e293b" } },
+            y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
